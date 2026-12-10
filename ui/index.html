@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>Spotlight</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="fx-acrylic">
+  <div id="panel">
+    <div class="bar">
+      <svg class="glass" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="11" cy="11" r="7" /><line x1="16.5" y1="16.5" x2="21" y2="21" />
+      </svg>
+      <input id="q" type="text" placeholder="Buscar apps, arquivos, contas…  (? pergunta à IA)" autocomplete="off" spellcheck="false" autofocus />
+    </div>
+    <ul id="results"></ul>
+    <div id="answer" hidden></div>
+    <div id="footer" hidden><span id="label"></span><span id="hints"></span></div>
+    <!-- Brilho de IA: anel nítido + halo desfocado que vaza pra dentro -->
+    <div class="glow soft" aria-hidden="true"><i></i></div>
+    <div class="glow sharp" aria-hidden="true"><i></i></div>
+  </div>
+  <script src="main.js"></script>
+</body>
+</html>

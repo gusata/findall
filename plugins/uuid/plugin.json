@@ -1,0 +1,7 @@
+{
+  "name": "Gerar UUID",
+  "keyword": "uuid",
+  "description": "Gera UUIDs v4. Ex.: 'uuid 5' gera cinco.",
+  "command": "node",
+  "args": ["main.js"]
+}

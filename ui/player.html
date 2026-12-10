@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>Spotlight — música</title>
+  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="player.css" />
+</head>
+<body class="fx-acrylic">
+  <div id="panel">
+    <div id="player">
+      <div class="art"><img alt="" /></div>
+      <div class="meta">
+        <div class="track"></div>
+        <div class="by"></div>
+      </div>
+      <span class="time"></span>
+      <div class="ctl">
+        <button data-a="prev" title="Anterior"><svg viewBox="0 0 24 24"><path d="M7 6v12M18 6.5v11a.6.6 0 0 1-.92.5L9.5 12.5a.6.6 0 0 1 0-1l7.58-5.5a.6.6 0 0 1 .92.5z" /></svg></button>
+        <button data-a="toggle" class="play" title="Tocar/pausar">
+          <svg class="i-play" viewBox="0 0 24 24"><path d="M8 5.6v12.8a.7.7 0 0 0 1.06.6l10.2-6.4a.7.7 0 0 0 0-1.2L9.06 5a.7.7 0 0 0-1.06.6z" /></svg>
+          <svg class="i-pause" viewBox="0 0 24 24"><rect x="6.5" y="5" width="3.6" height="14" rx="1" /><rect x="13.9" y="5" width="3.6" height="14" rx="1" /></svg>
+        </button>
+        <button data-a="next" title="Próxima"><svg viewBox="0 0 24 24"><path d="M17 6v12M6 6.5v11a.6.6 0 0 0 .92.5l7.58-5.5a.6.6 0 0 0 0-1L6.92 6a.6.6 0 0 0-.92.5z" /></svg></button>
+      </div>
+      <div class="prog"><i></i></div>
+    </div>
+  </div>
+  <script src="player.js"></script>
+</body>
+</html>

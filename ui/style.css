@@ -1,0 +1,209 @@
+:root {
+  --text: #f3f3f6;
+  --muted: #a0a0ab;
+  --faint: #6f6f7a;
+  --line: rgba(255, 255, 255, 0.08);
+  --sel: #2f6fed;
+  --hover: rgba(255, 255, 255, 0.06);
+  --code: rgba(0, 0, 0, 0.3);
+  --danger: #e5484d;
+  --solid: #1d1d22;
+  --tint: rgba(22, 22, 26, 0.158);
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --text: #1b1b1f;
+    --muted: #5d5d68;
+    --faint: #8d8d97;
+    --line: rgba(0, 0, 0, 0.08);
+    --hover: rgba(0, 0, 0, 0.05);
+    --code: rgba(0, 0, 0, 0.06);
+    --solid: #f7f7f9;
+    --tint: rgba(250, 250, 252, 0.6);
+    color-scheme: light;
+  }
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+  color: var(--text);
+}
+
+/* Os cantos e a sombra vêm do Windows (DWM); o painel ocupa a janela toda. */
+#panel { background: var(--solid); position: relative; overflow: hidden; }
+.fx-acrylic #panel, .fx-mica #panel { background: var(--tint); }
+
+#panel.enter > :not(.glow) { animation: enter 110ms ease-out; }
+@keyframes enter {
+  from { opacity: 0; transform: translateY(-3px); }
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 60px;
+  padding: 0 18px;
+}
+
+.glass {
+  width: 22px; height: 22px; flex: none;
+  fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round;
+}
+
+#q {
+  flex: 1;
+  background: none;
+  border: none;
+  outline: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 21px;
+  font-weight: 300;
+}
+#q::placeholder { color: var(--faint); }
+
+#results { list-style: none; max-height: 468px; overflow-y: auto; }
+#results:not(:empty) { border-top: 1px solid var(--line); padding: 6px; }
+#results::-webkit-scrollbar { width: 0; }
+
+#results li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 50px;
+  padding: 0 10px;
+  border-radius: 8px;
+}
+#results li:hover { background: var(--hover); }
+#results li.sel { background: var(--sel); color: #fff; }
+#results li.sel .subtitle { color: rgba(255, 255, 255, 0.78); }
+#results li.confirm { background: var(--danger); }
+
+.icon {
+  width: 32px; height: 32px; flex: none;
+  display: grid; place-items: center;
+  border-radius: 8px;
+  font-size: 8px; font-weight: 600;
+  color: #fff;
+}
+.icon.img { background: none; }
+.icon img { width: 32px; height: 32px; object-fit: contain; }
+.icon.glyph { background: var(--hover); color: var(--text); font-size: 16px; font-weight: 500; }
+li.sel .icon.glyph { background: rgba(255, 255, 255, 0.18); color: #fff; }
+
+.text { flex: 1; min-width: 0; }
+.title, .subtitle { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.title { font-size: 14.5px; }
+.title.big { font-size: 19px; font-weight: 600; }
+.subtitle { font-size: 12px; color: var(--muted); margin-top: 1px; }
+
+.enter-key { font-size: 12px; opacity: 0.85; flex: none; }
+
+#footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 32px;
+  padding: 0 14px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+#footer[hidden] { display: none; }
+#footer.error { color: var(--danger); }
+#hints { display: flex; gap: 14px; }
+kbd {
+  font: inherit;
+  font-size: 11px;
+  padding: 1px 5px;
+  margin-right: 4px;
+  border-radius: 4px;
+  background: var(--hover);
+  border: 1px solid var(--line);
+}
+
+#answer {
+  border-top: 1px solid var(--line);
+  padding: 14px 20px 16px;
+  max-height: 460px;
+  overflow-y: auto;
+  font-size: 14px;
+  line-height: 1.55;
+  user-select: text;
+}
+#answer[hidden] { display: none; }
+#answer .q { color: var(--muted); font-size: 12.5px; margin-bottom: 8px; }
+#answer p { margin: 0 0 8px; }
+#answer .h { font-weight: 600; margin: 10px 0 6px; }
+#answer .li { display: flex; gap: 8px; margin: 2px 0; }
+#answer .li > span { color: var(--muted); flex: none; }
+#answer code { font-family: "Cascadia Code", Consolas, monospace; font-size: 12.5px; background: var(--code); padding: 1px 4px; border-radius: 4px; }
+#answer pre { background: var(--code); padding: 10px 12px; border-radius: 8px; overflow-x: auto; margin: 6px 0 10px; }
+#answer pre code { background: none; padding: 0; }
+#answer .err { color: var(--danger); }
+#answer hr { border: none; border-top: 1px solid var(--line); margin: 14px 0; }
+.dots::after { content: "…"; animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0.2; } }
+
+/* ---------- brilho de IA ---------- */
+
+@property --angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+.glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  opacity: 0;
+  transition: opacity 600ms ease;
+}
+
+/* Anel: gradiente cônico girando, recortado só na borda pela máscara. */
+.glow i {
+  position: absolute;
+  inset: 0;
+  border-radius: 8px; /* mesmo raio dos cantos do Windows 11 */
+  padding: var(--ring);
+  background: conic-gradient(
+    from var(--angle),
+    #8d9fff, #bc82f3, #f5b9ea, #ff6778, #ffba71, #c686ff, #8d9fff
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: glow-spin 3.5s linear infinite;
+}
+
+.glow.sharp { --ring: 1.5px; }
+.glow.soft  { --ring: 9px; filter: blur(14px); }
+
+@keyframes glow-spin { to { --angle: 360deg; } }
+@keyframes glow-breathe { 50% { opacity: 0.55; } }
+
+/* Digitando "?…": prévia discreta. */
+#panel.ai-hint .glow.sharp { opacity: 0.55; }
+#panel.ai-hint .glow.soft  { opacity: 0.3; }
+
+/* IA respondendo: forte e respirando. */
+#panel.ai-busy .glow.sharp { opacity: 1; }
+#panel.ai-busy .glow.soft  { opacity: 1; animation: glow-breathe 1.6s ease-in-out infinite; }
+
+/* Resposta pronta: fica um brilho calmo. */
+#panel.ai-done .glow.sharp { opacity: 0.8; }
+#panel.ai-done .glow.soft  { opacity: 0.45; }
+
+@media (prefers-reduced-motion: reduce) {
+  .glow i, #panel.ai-busy .glow.soft { animation: none; }
+}

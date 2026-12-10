@@ -1,0 +1,49 @@
+/* Popup do player: janela própria, do tamanho exato do conteúdo (440×64). */
+
+#panel { height: 100vh; }
+
+#player {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 100%;
+  padding: 0 10px 0 12px;
+}
+
+#player .art {
+  width: 40px; height: 40px; flex: none;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--hover);
+}
+#player .art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+#player .art img:not([src]) { display: none; }
+
+#player .meta { flex: 1; min-width: 0; }
+#player .track, #player .by { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#player .track { font-size: 13.5px; }
+#player .by { font-size: 12px; color: var(--muted); margin-top: 1px; }
+#player .time { font-size: 11.5px; color: var(--faint); font-variant-numeric: tabular-nums; flex: none; }
+
+#player .ctl { display: flex; align-items: center; gap: 2px; flex: none; }
+#player button {
+  width: 32px; height: 32px;
+  display: grid; place-items: center;
+  border: none; border-radius: 50%;
+  background: none;
+  color: var(--text);
+}
+#player button:hover { background: var(--hover); }
+#player button:disabled { opacity: 0.3; background: none; }
+#player svg { width: 16px; height: 16px; fill: currentColor; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#player .play { width: 36px; height: 36px; }
+#player .play svg { width: 18px; height: 18px; stroke: none; }
+#player .i-pause { display: none; }
+#player.playing .i-pause { display: block; }
+#player.playing .i-play { display: none; }
+
+/* Progresso: linha fina colada na base. */
+#player .prog { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; }
+#player .prog i { display: block; height: 100%; width: 0; background: var(--muted); opacity: 0.7; }
+#player .prog i.run { transition: width 1s linear; }

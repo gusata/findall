@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>Configurações do Spotlight</title>
+  <link rel="stylesheet" href="settings.css" />
+</head>
+<body>
+  <main>
+    <h1>Configurações</h1>
+
+    <section>
+      <h2>Atalhos</h2>
+      <label>Abrir o launcher <input id="hotkey" placeholder="alt+space" /></label>
+      <label>Histórico do clipboard <input id="clipboard_hotkey" placeholder="alt+shift+v (vazio desliga)" /></label>
+      <p class="hint">Formato: <code>ctrl+shift+k</code>, <code>alt+space</code>, <code>super+k</code>…</p>
+    </section>
+
+    <section>
+      <h2>Aparência e sistema</h2>
+      <label>Fundo da janela
+        <select id="effect">
+          <option value="acrylic">Acrylic (desfoque)</option>
+          <option value="mica">Mica (Windows 11)</option>
+          <option value="none">Sólido</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" id="autostart" /> Abrir junto com o Windows</label>
+      <label class="check"><input type="checkbox" id="clipboard_history" /> Guardar histórico do clipboard (só em memória)</label>
+    </section>
+
+    <section>
+      <h2>Busca de arquivos</h2>
+      <label>Pastas indexadas (uma por linha)<textarea id="folders" rows="4"></textarea></label>
+      <p class="hint" id="everything"></p>
+    </section>
+
+    <section>
+      <h2>Conversões e IA</h2>
+      <label>Moeda padrão <input id="currency" maxlength="3" /></label>
+      <label>IA
+        <select id="ai">
+          <option value="auto">Automático</option>
+          <option value="claude">Claude Code</option>
+          <option value="codex">Codex</option>
+        </select>
+      </label>
+      <p class="hint" id="clis"></p>
+    </section>
+
+    <section>
+      <h2>Atalhos de busca na web</h2>
+      <p class="hint">Digite a palavra-chave + espaço (ex.: <code>yt lofi</code>). Use <code>{q}</code> na URL.</p>
+      <table>
+        <thead><tr><th>Chave</th><th>Nome</th><th>URL</th><th></th></tr></thead>
+        <tbody id="web"></tbody>
+      </table>
+      <button id="addWeb" class="ghost">+ Adicionar</button>
+      <label class="check" style="margin-top: 12px"><input type="checkbox" id="web_fallback" /> Mostrar "Buscar na web" no fim dos resultados</label>
+    </section>
+
+    <section>
+      <h2>Snippets</h2>
+      <p class="hint">Textos prontos: digite a chave (ou <code>;</code> pra ver todos) e Enter cola na janela anterior.
+        Aceita <code>{date}</code>, <code>{time}</code> e <code>{clipboard}</code>.</p>
+      <div id="snippets"></div>
+      <button id="addSnippet" class="ghost">+ Novo snippet</button>
+    </section>
+
+    <section>
+      <h2>Plugins</h2>
+      <p class="hint" id="plugins"></p>
+      <button id="openPlugins" class="ghost">Abrir pasta de plugins</button>
+      <button id="reindex" class="ghost">Reindexar / recarregar</button>
+    </section>
+  </main>
+
+  <footer>
+    <span id="status"></span>
+    <button id="save">Salvar</button>
+  </footer>
+  <script src="settings.js"></script>
+</body>
+</html>
