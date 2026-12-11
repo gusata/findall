@@ -1,14 +1,18 @@
 :root {
   --text: #f3f3f6;
   --muted: #a0a0ab;
-  --faint: #6f6f7a;
+  --faint: #b4b4b4;
   --line: rgba(255, 255, 255, 0.08);
   --sel: #2f6fed;
   --hover: rgba(255, 255, 255, 0.06);
   --code: rgba(0, 0, 0, 0.3);
   --danger: #e5484d;
   --solid: #1d1d22;
-  --tint: rgba(22, 22, 26, 0.158);
+  --tint: rgba(22, 22, 26, 0.541);
+  /* status de agentes */
+  --busy: #4c8dff;
+  --waiting: #f5a524;
+  --done: #30a46c;
   font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   color-scheme: dark;
 }
@@ -23,6 +27,9 @@
     --code: rgba(0, 0, 0, 0.06);
     --solid: #f7f7f9;
     --tint: rgba(250, 250, 252, 0.6);
+    /* mais escuros no claro: texto pequeno precisa de contraste */
+    --waiting: #c77d00;
+    --done: #1f8a55;
     color-scheme: light;
   }
 }
@@ -58,8 +65,24 @@ html, body {
   fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round;
 }
 
+#scope {
+  flex: none;
+  max-width: 260px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--hover);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#scope[hidden] { display: none; }
+
 #q {
   flex: 1;
+  min-width: 0;
   background: none;
   border: none;
   outline: none;
@@ -97,6 +120,11 @@ html, body {
 .icon.img { background: none; }
 .icon img { width: 32px; height: 32px; object-fit: contain; }
 .icon.glyph { background: var(--hover); color: var(--text); font-size: 16px; font-weight: 500; }
+.icon.svg svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.icon.tone-busy { color: var(--busy); }
+.icon.tone-waiting { color: var(--waiting); font-weight: 700; }
+.icon.tone-done { color: var(--done); }
+.icon.tone-idle { color: var(--faint); }
 li.sel .icon.glyph { background: rgba(255, 255, 255, 0.18); color: #fff; }
 
 .text { flex: 1; min-width: 0; }

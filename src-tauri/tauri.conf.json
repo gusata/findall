@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Spotlight",
+  "productName": "FindAll",
   "version": "0.1.0",
-  "identifier": "com.spotlight.launcher",
+  "identifier": "com.findall.launcher",
   "build": {
     "frontendDist": "../ui"
   },
@@ -11,7 +11,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Spotlight",
+        "title": "FindAll",
         "width": 680,
         "height": 64,
         "resizable": false,
@@ -22,7 +22,7 @@
         "skipTaskbar": true,
         "visible": false,
         "center": true,
-        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows"
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --process-per-site"
       }
     ],
     "security": {

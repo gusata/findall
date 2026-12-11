@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <title>Configurações do Spotlight</title>
+  <title>Configurações do FindAll</title>
   <link rel="stylesheet" href="settings.css" />
 </head>
 <body>
@@ -13,6 +13,7 @@
       <h2>Atalhos</h2>
       <label>Abrir o launcher <input id="hotkey" placeholder="alt+space" /></label>
       <label>Histórico do clipboard <input id="clipboard_hotkey" placeholder="alt+shift+v (vazio desliga)" /></label>
+      <label>IA com o texto selecionado <input id="ai_hotkey" placeholder="alt+shift+space (vazio desliga)" /></label>
       <p class="hint">Formato: <code>ctrl+shift+k</code>, <code>alt+space</code>, <code>super+k</code>…</p>
     </section>
 
@@ -27,6 +28,7 @@
       </label>
       <label class="check"><input type="checkbox" id="autostart" /> Abrir junto com o Windows</label>
       <label class="check"><input type="checkbox" id="clipboard_history" /> Guardar histórico do clipboard (só em memória)</label>
+      <label class="check"><input type="checkbox" id="agents_bar" /> Mostrar os agentes de IA acima do launcher (Claude Code e Codex trabalhando, esperando ou que terminaram)</label>
     </section>
 
     <section>
@@ -62,7 +64,9 @@
     <section>
       <h2>Snippets</h2>
       <p class="hint">Textos prontos: digite a chave (ou <code>;</code> pra ver todos) e Enter cola na janela anterior.
-        Aceita <code>{date}</code>, <code>{time}</code> e <code>{clipboard}</code>.</p>
+        Variáveis: <code>{date}</code>, <code>{time}</code>, <code>{datetime}</code>, <code>{weekday}</code>,
+        <code>{clipboard}</code>, <code>{cursor}</code> (onde o cursor fica depois de colar) e
+        <code>{input:Nome}</code> (pergunta o valor antes de colar).</p>
       <div id="snippets"></div>
       <button id="addSnippet" class="ghost">+ Novo snippet</button>
     </section>

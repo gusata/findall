@@ -27,10 +27,10 @@ const CMDS: &[Cmd] = &[
     cmd("logout", "Sair da conta (logoff)", "logout logoff sair", "⇥", true),
     cmd("emptybin", "Esvaziar lixeira", "lixeira trash recycle bin esvaziar", "🗑", true),
     cmd("darkmode", "Alternar modo escuro", "dark mode escuro claro tema theme", "◐", false),
-    cmd("settings", "Configurações do Spotlight", "settings preferencias configuracoes spotlight", "⚙", false),
+    cmd("settings", "Configurações do FindAll", "settings preferencias configuracoes findall", "⚙", false),
     cmd("reindex", "Reindexar apps e arquivos", "reindex reindexar atualizar indice", "⟳", false),
     cmd("plugins", "Abrir pasta de plugins", "plugins pasta extensoes", "🧩", false),
-    cmd("quit", "Sair do Spotlight", "quit exit fechar spotlight", "✕", false),
+    cmd("quit", "Sair do FindAll", "quit exit fechar findall", "✕", false),
 ];
 
 pub fn search(ql: &str, m: &SkimMatcherV2) -> Vec<Item> {

@@ -1,0 +1,50 @@
+/* Notificação em ilha no topo (timer e lembrete). A janela é do tamanho da ilha (380×56) ou da
+   pílula (32 de altura); o acrylic e os cantos são nativos. */
+
+body { width: 100vw; height: 100vh; overflow: hidden; }
+
+#isl {
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px;
+  background: var(--tint);
+  cursor: default;
+  white-space: nowrap;
+}
+#isl[hidden] { display: none; }
+.fx-none #isl { background: var(--solid); box-shadow: inset 0 0 0 1px var(--line); }
+
+.ic {
+  width: 32px; height: 32px; flex: none;
+  display: grid; place-items: center;
+  border-radius: 8px;
+  background: var(--sel);
+  color: #fff;
+}
+.ic svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+.tx { flex: 1; min-width: 0; }
+.ti { font-size: 13.5px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
+.su { font-size: 11.5px; color: var(--muted); margin-top: 1px; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+
+button {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 12.5px;
+  flex: none;
+}
+.b2 { background: var(--hover); border: 1px solid var(--line); color: var(--text); }
+.b2:hover { background: var(--line); }
+.b1 { background: var(--sel); border: none; color: #fff; font-weight: 500; }
+.b1:hover { filter: brightness(1.1); }
+
+/* Pílula: ícone pequeno + título, nada mais. Clicar volta ao tamanho cheio. */
+#isl.compact { display: inline-flex; gap: 8px; padding: 0 12px 0 6px; }
+#isl.compact .ic { width: 20px; height: 20px; border-radius: 5px; }
+#isl.compact .ic svg { width: 12px; height: 12px; stroke-width: 2.4; }
+#isl.compact .ti { font-size: 12px; }
+#isl.compact .su, #isl.compact button { display: none; }

@@ -1,5 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod agent_chips;
+mod agents;
+mod island;
+mod timers;
 mod ai;
 mod apps;
 mod calc;
@@ -8,12 +12,14 @@ mod convert;
 mod files;
 mod icons;
 mod item;
+mod layout;
 mod media;
 mod player;
 mod plugins;
 mod procs;
 mod recent;
 mod search;
+mod selection;
 mod settings;
 mod snippets;
 mod state;
@@ -37,11 +43,11 @@ use item::{Action, Item};
 use settings::Settings;
 use state::AppState;
 
-const WIDTH: f64 = 680.0;
+pub const WIDTH: f64 = 680.0;
 /// Mantém a página escondida "acordada" (sem throttling do Chromium) para reabrir na hora.
 /// Precisa ser igual em todas as janelas: o WebView2 recusa ambientes com flags diferentes.
 /// Os três primeiros são os padrões do Tauri. Repetido em tauri.conf.json.
-const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows";
+const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --process-per-site";
 
 // ---------- janela ----------
 
@@ -49,7 +55,11 @@ fn main_window(app: &AppHandle) -> Option<WebviewWindow> {
     app.get_webview_window("main")
 }
 
-/// Centraliza na horizontal, no terço superior do monitor onde está o mouse.
+/// Centraliza no monitor onde está o mouse: a barra de busca fica bem no meio da tela (os
+/// resultados crescem pra baixo; chips e balão de agentes, pra cima).
+/// Altura lógica da barra de busca (sem resultados), pra centralizar por ela.
+const SEARCH_BAR: f64 = 62.0;
+
 fn place(w: &WebviewWindow) {
     let monitor = w
         .cursor_position()
@@ -60,7 +70,8 @@ fn place(w: &WebviewWindow) {
         let (pos, size) = (m.position(), m.size());
         let width = (WIDTH * m.scale_factor()) as i32;
         let x = pos.x + (size.width as i32 - width) / 2;
-        let y = pos.y + (size.height as f64 * 0.22) as i32;
+        let bar = (SEARCH_BAR * m.scale_factor()) as i32;
+        let y = pos.y + (size.height as i32 - bar) / 2;
         let _ = w.set_position(PhysicalPosition::new(x, y));
     }
 }
@@ -75,12 +86,18 @@ fn open_label(hotkey: &str) -> String {
 #[derive(Serialize, Clone)]
 struct Opened<'a> {
     prefill: Option<&'a str>,
+    /// Texto selecionado na janela anterior (atalho de IA).
+    selection: Option<String>,
     token: u64,
 }
 
 /// Abre o launcher. A janela nunca é escondida de verdade (ver `hide_popup`): ela é ativada
 /// ainda invisível ("cloaked") e só então revelada, com o quadro da página já pronto.
 fn show(app: &AppHandle, prefill: Option<&str>) {
+    show_with(app, prefill, None);
+}
+
+fn show_with(app: &AppHandle, prefill: Option<&str>, selection: Option<String>) {
     let Some(w) = main_window(app) else { return };
     let Ok(hwnd) = w.hwnd() else { return };
     let st = app.state::<AppState>();
@@ -101,9 +118,10 @@ fn show(app: &AppHandle, prefill: Option<&str>) {
     win::cloak(hwnd.0, false);
     st.open.store(true, Ordering::SeqCst);
     player::start(app);
+    agent_chips::show(app);
 
     let token = st.shown.fetch_add(1, Ordering::SeqCst) + 1;
-    let _ = w.emit("opened", Opened { prefill, token });
+    let _ = w.emit("opened", Opened { prefill, selection, token });
     watchdog(app.clone(), token);
 }
 
@@ -118,6 +136,7 @@ fn hide_popup(app: &AppHandle, restore_focus: bool) {
     let Ok(hwnd) = w.hwnd() else { return };
     win::cloak(hwnd.0, true);
     player::hide_now(app);
+    agent_chips::hide(app);
     let _ = w.emit("hidden", ());
     if restore_focus && !win::activate(st.previous_focus.load(Ordering::SeqCst)) {
         // Sem janela pra devolver o foco: esconde de verdade, senão o teclado
@@ -142,14 +161,14 @@ fn lost_focus(app: &AppHandle) {
                 if main == Some(fg) {
                     return; // o foco já voltou
                 }
-                if player::owns(&handle, fg) {
+                if player::owns(&handle, fg) || agent_chips::owns(&handle, fg) || island::owns(&handle, fg) {
                     refocus(&handle);
                 } else {
                     close_on_blur(&handle);
                 }
             });
         });
-    } else if player::owns(app, fg) {
+    } else if player::owns(app, fg) || agent_chips::owns(app, fg) || island::owns(app, fg) {
         refocus(app);
     } else {
         close_on_blur(app);
@@ -185,6 +204,23 @@ fn watchdog(app: AppHandle, token: u64) {
     });
 }
 
+/// Atalho de IA: copia a seleção da janela em foco e abre o launcher com ela.
+fn open_with_selection(app: &AppHandle) {
+    if app.state::<AppState>().open.load(Ordering::SeqCst) {
+        hide_popup(app, true);
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let sel = selection::capture(&app);
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || match sel {
+            Some(text) => show_with(&handle, None, Some(text)),
+            None => show(&handle, Some("? ")),
+        });
+    });
+}
+
 fn toggle(app: &AppHandle, prefill: Option<&str>) {
     if app.state::<AppState>().open.load(Ordering::SeqCst) {
         hide_popup(app, true);
@@ -205,7 +241,7 @@ pub fn open_settings(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
         let _ = WebviewWindowBuilder::new(&app, "settings", WebviewUrl::App("settings.html".into()))
-            .title("Configurações do Spotlight")
+            .title("Configurações do FindAll")
             .inner_size(620.0, 720.0)
             .min_inner_size(480.0, 400.0)
             .additional_browser_args(BROWSER_ARGS)
@@ -306,17 +342,23 @@ fn parse_hotkey(s: &str) -> Result<Shortcut, String> {
 
 fn apply_hotkeys(app: &AppHandle, s: &Settings) -> Result<(), String> {
     let main = parse_hotkey(&s.hotkey)?;
-    let clip = match s.clipboard_hotkey.trim() {
-        "" => None,
-        h => Some(parse_hotkey(h)?),
+    let optional = |h: &str| match h.trim() {
+        "" => Ok(None),
+        h => parse_hotkey(h).map(Some),
     };
+    let clip = optional(&s.clipboard_hotkey)?;
+    let ai = optional(&s.ai_hotkey)?;
     let gs = app.global_shortcut();
     let _ = gs.unregister_all();
     gs.register(main).map_err(|e| format!("Não consegui registrar {}: {e}", s.hotkey))?;
     if let Some(c) = clip {
         gs.register(c).map_err(|e| format!("Não consegui registrar {}: {e}", s.clipboard_hotkey))?;
     }
-    *app.state::<AppState>().hotkeys.lock().unwrap() = (main.id(), clip.map(|c| c.id()).unwrap_or(0));
+    if let Some(c) = ai {
+        gs.register(c).map_err(|e| format!("Não consegui registrar {}: {e}", s.ai_hotkey))?;
+    }
+    let id = |k: Option<Shortcut>| k.map(|k| k.id()).unwrap_or(0);
+    *app.state::<AppState>().hotkeys.lock().unwrap() = (main.id(), id(clip), id(ai));
     Ok(())
 }
 
@@ -362,7 +404,7 @@ async fn execute(id: String, action: Action, modifier: Option<String>, app: AppH
 
 fn run_action(app: &AppHandle, id: &str, action: Action, modifier: &str) -> Result<(), String> {
     let st = app.state::<AppState>();
-    if matches!(action, Action::Open(_) | Action::Shell(_) | Action::System(_)) {
+    if matches!(action, Action::Open(_) | Action::Shell(_) | Action::System(_) | Action::Snippet(_) | Action::Arrange { .. }) {
         st.usage.lock().unwrap().bump(id);
     }
     match action {
@@ -386,8 +428,92 @@ fn run_action(app: &AppHandle, id: &str, action: Action, modifier: &str) -> Resu
         Action::System(cmd) => system::run(app, &cmd),
         Action::Kill(name) => win::kill_image(&name),
         Action::Window(hwnd) => win::focus_window(hwnd),
+        Action::Snippet(raw) => {
+            let (text, back) = snippets::render(&raw);
+            clipboard::set(&text)?;
+            if modifier != "copy" {
+                std::thread::sleep(Duration::from_millis(150));
+                win::send_paste();
+                win::send_left(back);
+            }
+            Ok(())
+        }
+        Action::Arrange { hwnd, how } => {
+            let target = if hwnd == 0 { st.previous_focus.load(Ordering::SeqCst) as i64 } else { hwnd };
+            win::arrange(target, &how)?;
+            if hwnd != 0 && how != "minimize" {
+                win::focus_window(hwnd)?;
+            }
+            Ok(())
+        }
+        Action::CloseWindow(hwnd) => win::close_window(hwnd),
+        Action::OpenWith(path) => win::open_with(&path),
+        Action::Properties(path) => win::properties(&path),
+        Action::Trash(path) => win::trash(&path),
+        Action::TerminalAt(path) => win::terminal_at(&path),
+        Action::Rename { path, name } => win::rename(&path, &name),
+        Action::Agent(id) => agents::focus(app, &id),
+        Action::KillPid(pid) => {
+            win::kill_tree(pid);
+            Ok(())
+        }
+        Action::Timer { ms, label, reminder } => {
+            timers::start(app, ms, &label, reminder);
+            Ok(())
+        }
+        Action::TimerCancel(id) => {
+            timers::cancel(app, &id);
+            Ok(())
+        }
         Action::Ai(_) | Action::Fill(_) => Ok(()),
     }
+}
+
+/// Fixa/desafixa um item (sem fechar o launcher). Devolve o estado novo.
+#[tauri::command]
+fn toggle_pin(id: String, app: AppHandle) -> bool {
+    app.state::<AppState>().usage.lock().unwrap().toggle_pin(&id)
+}
+
+#[tauri::command]
+fn agents_rows(app: AppHandle) -> Vec<agents::Row> {
+    agents::rows(&app)
+}
+
+#[tauri::command]
+fn agent_focus(id: String, app: AppHandle) -> Result<(), String> {
+    agents::focus(&app, &id)
+}
+
+#[tauri::command]
+async fn agent_dismiss(id: String, app: AppHandle) {
+    agents::dismiss(&app, &id);
+}
+
+#[tauri::command]
+fn forget_clip(text: String, app: AppHandle) {
+    clipboard::forget(&mut app.state::<AppState>().clipboard.lock().unwrap(), &text);
+}
+
+/// Conteúdo de um arquivo de texto pequeno, para mandar junto da pergunta à IA.
+#[tauri::command]
+fn read_text(path: String) -> Result<String, String> {
+    const MAX: u64 = 200_000;
+    let meta = std::fs::metadata(&path).map_err(|e| e.to_string())?;
+    if meta.is_dir() {
+        return Err("É uma pasta".into());
+    }
+    if meta.len() > MAX {
+        return Err("Arquivo grande demais para mandar à IA (máx. 200 KB)".into());
+    }
+    let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+    if bytes.contains(&0) {
+        return Err("Não é um arquivo de texto".into());
+    }
+    String::from_utf8(bytes).or_else(|e| {
+        // Arquivos antigos do Windows costumam ser Latin-1.
+        Ok(e.into_bytes().iter().map(|&b| b as char).collect())
+    })
 }
 
 #[tauri::command]
@@ -410,10 +536,52 @@ fn hide(app: AppHandle) {
     hide_popup(&app, true);
 }
 
+/// A janela acompanha a altura do conteúdo, sem passar da barra de tarefas (o launcher fica
+/// no meio da tela; embaixo dele ainda vem o player). Devolve a altura máxima, pra página
+/// limitar a lista (que então rola).
 #[tauri::command]
-fn resize(height: f64, window: WebviewWindow) {
-    let _ = window.set_size(LogicalSize::new(WIDTH, height.clamp(40.0, 820.0)));
+fn resize(height: f64, window: WebviewWindow, app: AppHandle) -> f64 {
+    let max = (|| {
+        let h = window.hwnd().ok()?.0;
+        let scale = window.scale_factor().ok()?;
+        let ((_, top, _, _), _) = win::client_frame(h)?;
+        let bottom = win::work_bottom(h)?;
+        Some((bottom - top) as f64 / scale - player::space_below(&app) - MARGIN_BELOW)
+    })()
+    .unwrap_or(820.0)
+    .clamp(120.0, 820.0);
+    let _ = window.set_size(LogicalSize::new(WIDTH, height.clamp(40.0, max)));
+    max
 }
+
+/// O app se chamava Spotlight (com.spotlight.launcher): na primeira vez como FindAll, traz
+/// configurações, snippets, fixados, timers e plugins da pasta antiga. O cache não vem (se refaz).
+fn migrate_config(new: &std::path::Path) {
+    let Some(old) = new.parent().map(|p| p.join("com.spotlight.launcher")) else { return };
+    if new.exists() || !old.is_dir() {
+        return;
+    }
+    if std::fs::rename(&old, new).is_ok() {
+        return;
+    }
+    fn copy(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(to)?;
+        for e in std::fs::read_dir(from)? {
+            let e = e?;
+            let dest = to.join(e.file_name());
+            if e.file_type()?.is_dir() {
+                copy(&e.path(), &dest)?;
+            } else {
+                std::fs::copy(e.path(), dest)?;
+            }
+        }
+        Ok(())
+    }
+    let _ = copy(&old, new);
+}
+
+/// Folga entre o fim do launcher (ou do player) e a barra de tarefas.
+const MARGIN_BELOW: f64 = 12.0;
 
 #[tauri::command]
 fn get_settings(app: AppHandle) -> Settings {
@@ -424,7 +592,10 @@ fn get_settings(app: AppHandle) -> Settings {
 fn save_settings(settings: Settings, app: AppHandle) -> Result<(), String> {
     let st = app.state::<AppState>();
     let old = st.settings.read().unwrap().clone();
-    if settings.hotkey != old.hotkey || settings.clipboard_hotkey != old.clipboard_hotkey {
+    if settings.hotkey != old.hotkey
+        || settings.clipboard_hotkey != old.clipboard_hotkey
+        || settings.ai_hotkey != old.ai_hotkey
+    {
         if let Err(e) = apply_hotkeys(&app, &settings) {
             let _ = apply_hotkeys(&app, &old);
             return Err(e);
@@ -438,8 +609,12 @@ fn save_settings(settings: Settings, app: AppHandle) -> Result<(), String> {
     if settings.autostart != old.autostart {
         apply_autostart(&app, settings.autostart);
     }
-    for label in ["main", "player"] {
-        if let Some(w) = app.get_webview_window(label) {
+    if settings.agents_bar != old.agents_bar {
+        agent_chips::update(&app, &agents::rows(&app));
+    }
+    let labels = ["main", "player"].map(String::from).into_iter().chain(agent_chips::labels()).chain(island::labels());
+    for label in labels {
+        if let Some(w) = app.get_webview_window(&label) {
             apply_effect(&w, &settings.effect);
         }
     }
@@ -491,6 +666,67 @@ async fn media_control(action: String, app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 fn player_hidden(hidden: bool, app: AppHandle) {
     player::set_hidden(&app, hidden);
+    agent_chips::set_hidden(&app, hidden);
+}
+
+// Comandos da faixa de agentes: async pra rodar fora da thread principal (o estado dos chips
+// tem um lock que o observador de agentes também usa).
+#[tauri::command]
+async fn chips_state(open: Option<String>, focused: Option<usize>, action: usize, app: AppHandle) {
+    agent_chips::set_state(&app, open, focused, action);
+}
+
+#[tauri::command]
+async fn chip_ready(slot: usize, app: AppHandle) {
+    agent_chips::chip_ready(&app, slot);
+}
+
+#[tauri::command]
+async fn chip_click(slot: usize, app: AppHandle) {
+    agent_chips::click(&app, slot);
+}
+
+#[tauri::command]
+async fn balloon_ready(height: f64, id: String, app: AppHandle) {
+    agent_chips::balloon_ready(&app, height, id);
+}
+
+/// Clique (ou hover) numa ação do balão: quem executa é o launcher.
+#[tauri::command]
+async fn balloon_action(index: usize, run: bool, app: AppHandle) {
+    let _ = app.emit_to("main", "chip-action", serde_json::json!({ "index": index, "run": run }));
+}
+
+// Timers (chips e balão). Assíncronos: mexem na faixa, que move janelas.
+#[tauri::command]
+async fn timer_toggle(id: String, app: AppHandle) {
+    timers::toggle_pause(&app, &id);
+}
+
+#[tauri::command]
+async fn timer_add(id: String, ms: u64, app: AppHandle) {
+    timers::add(&app, &id, ms);
+}
+
+#[tauri::command]
+async fn timer_cancel(id: String, app: AppHandle) {
+    timers::cancel(&app, &id);
+}
+
+// Notificação em ilha.
+#[tauri::command]
+async fn island_ready(slot: usize, id: String, app: AppHandle) {
+    island::ready(&app, slot, id);
+}
+
+#[tauri::command]
+async fn island_compact(slot: usize, compact: bool, width: f64, app: AppHandle) {
+    island::set_compact(&app, slot, compact, width);
+}
+
+#[tauri::command]
+async fn island_action(slot: usize, what: String, app: AppHandle) {
+    island::action(&app, slot, &what);
 }
 
 #[tauri::command]
@@ -510,18 +746,23 @@ fn main() {
                     if event.state() != ShortcutState::Pressed {
                         return;
                     }
-                    let (main, clip) = *app.state::<AppState>().hotkeys.lock().unwrap();
-                    if shortcut.id() == main {
+                    let (main, clip, ai) = *app.state::<AppState>().hotkeys.lock().unwrap();
+                    let id = shortcut.id();
+                    if id == main {
                         toggle(app, None);
-                    } else if shortcut.id() == clip {
+                    } else if id == clip {
                         toggle(app, Some("cb "));
+                    } else if id == ai {
+                        open_with_selection(app);
                     }
                 })
                 .build(),
         )
         .setup(|app| {
             let handle = app.handle().clone();
-            let state = AppState::new(app.path().app_config_dir()?, app.path().app_cache_dir()?);
+            let config_dir = app.path().app_config_dir()?;
+            migrate_config(&config_dir);
+            let state = AppState::new(config_dir, app.path().app_cache_dir()?);
             plugins::ensure_example(&state.plugins_dir());
             app.manage(state);
             let settings = handle.state::<AppState>().settings.read().unwrap().clone();
@@ -541,6 +782,10 @@ fn main() {
                 }
             }
             player::setup(&handle, &settings.effect)?;
+            agent_chips::setup(&handle, &settings.effect)?;
+            island::setup(&handle, &settings.effect)?;
+            timers::setup(&handle, &handle.path().app_config_dir()?);
+            agents::watch(handle.clone());
             apply_autostart(&handle, settings.autostart);
 
             let open = MenuItem::with_id(app, "open", open_label(&settings.hotkey), true, None::<&str>)?;
@@ -550,7 +795,7 @@ fn main() {
             let menu = Menu::with_items(app, &[&open, &prefs, &quit])?;
             TrayIconBuilder::new()
                 .icon(app.default_window_icon().unwrap().clone())
-                .tooltip("Spotlight")
+                .tooltip("FindAll")
                 .menu(&menu)
                 .on_menu_event(|app, e| match e.id().as_ref() {
                     "open" => show(app, None),
@@ -580,7 +825,10 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             query, icon, execute, ask, ack, ai_cancel, hide, resize, get_settings, save_settings, app_info, run_system,
-            media_control, player_hidden
+            media_control, player_hidden, toggle_pin, forget_clip, read_text,
+            agents_rows, agent_focus, agent_dismiss, chips_state, chip_ready, chip_click,
+            balloon_ready, balloon_action, timer_toggle, timer_add, timer_cancel, island_ready, island_compact,
+            island_action
         ])
         .run(tauri::generate_context!())
         .expect("erro ao iniciar o app");

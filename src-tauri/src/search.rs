@@ -8,7 +8,7 @@ use crate::item::{fuzzy, matcher, Action, Item};
 use crate::settings::WebShortcut;
 use crate::state::AppState;
 use crate::util::{fold, url_encode};
-use crate::{ai, apps, calc, clipboard, convert, files, plugins, procs, recent, snippets, system, winlist};
+use crate::{agents, ai, timers, apps, calc, clipboard, convert, files, layout, plugins, procs, recent, snippets, system, winlist};
 
 /// "kill chrome" com word("kill") → Some("chrome"); "kill" → Some("").
 fn word<'a>(q: &'a str, kw: &str) -> Option<&'a str> {
@@ -52,6 +52,18 @@ pub fn search(app: &AppHandle, raw: &str) -> Vec<Item> {
     if let Some(rest) = word(q, "kill") {
         return procs::search(rest);
     }
+    if let Some(rest) = word(q, "agentes") {
+        return agents::list(app, &fold(rest));
+    }
+    if let Some(rest) = word(q, "timer") {
+        return timers::timer_items(app, rest);
+    }
+    if let Some(rest) = word(q, "lembrar").or_else(|| word(q, "lembrete")) {
+        return timers::remind_items(rest);
+    }
+    if let Some(rest) = word(q, "janela") {
+        return layout::list(app, &fold(rest));
+    }
     let plugin = {
         let list = st.plugins.read().unwrap();
         list.iter().find_map(|p| word(q, &p.keyword).map(|rest| (p.clone(), rest.to_string())))
@@ -88,6 +100,8 @@ pub fn search(app: &AppHandle, raw: &str) -> Vec<Item> {
     ranked.extend(system::search(&qf, &m));
     ranked.extend(snippets::search(&settings.snippets, &qf, &m));
     ranked.extend(winlist::search(&qf, &m));
+    ranked.extend(layout::search(app, &qf, &m));
+    ranked.extend(agents::search(app, &qf, &m));
     for w in &settings.web {
         if let Some(s) = fuzzy(&m, &fold(&w.name), &qf) {
             ranked.push(
@@ -113,6 +127,7 @@ pub fn search(app: &AppHandle, raw: &str) -> Vec<Item> {
         let usage = st.usage.lock().unwrap();
         for it in &mut ranked {
             it.score += usage.boost(&it.id);
+            it.pinned = usage.is_pinned(&it.id);
         }
     }
     ranked.sort_by(|a, b| b.score.cmp(&a.score).then(a.title.len().cmp(&b.title.len())));

@@ -1,7 +1,7 @@
 const { invoke } = window.__TAURI__.core;
 const $ = (id) => document.getElementById(id);
-const FIELDS = ["hotkey", "clipboard_hotkey", "effect", "currency", "ai"];
-const CHECKS = ["autostart", "clipboard_history", "web_fallback"];
+const FIELDS = ["hotkey", "clipboard_hotkey", "ai_hotkey", "effect", "currency", "ai"];
+const CHECKS = ["autostart", "clipboard_history", "web_fallback", "agents_bar"];
 
 function webRow(w = { key: "", name: "", url: "" }) {
   const tr = document.createElement("tr");

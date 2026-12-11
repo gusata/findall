@@ -239,7 +239,7 @@ mod tests {
 
     #[test]
     fn batch_add_remove() {
-        let dir = std::env::temp_dir().join("spotlight-watch-test");
+        let dir = std::env::temp_dir().join("findall-watch-test");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("sub")).unwrap();
         std::fs::write(dir.join("sub").join("a.txt"), "x").unwrap();

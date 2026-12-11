@@ -15,7 +15,7 @@ use crate::settings::Settings;
 use crate::state::AppState;
 use crate::win;
 
-const SYSTEM: &str = "Voce esta respondendo dentro de um launcher estilo Spotlight. \
+const SYSTEM: &str = "Voce esta respondendo dentro do FindAll, um launcher para Windows. \
 Seja direto e conciso. Use markdown simples. Responda no idioma da pergunta.";
 
 #[derive(Clone, Serialize)]
@@ -138,7 +138,7 @@ pub fn ask(app: &AppHandle, id: u32, prompt: String, session: Option<String>) ->
     st.ai.cancel();
     st.ai.current.store(id, Ordering::SeqCst);
 
-    let work = std::env::temp_dir().join("spotlight-ai");
+    let work = std::env::temp_dir().join("findall-ai");
     std::fs::create_dir_all(&work).map_err(|e| e.to_string())?;
     let last_message = work.join(format!("codex-{id}.txt"));
     let is_claude = cli.name == "claude";

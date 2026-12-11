@@ -1,6 +1,6 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "windows": ["main", "settings", "player"],
+  "windows": ["main", "settings", "player", "chip*", "balloon", "island*"],
   "permissions": ["core:default"]
 }

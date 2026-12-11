@@ -20,7 +20,8 @@ use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_CONTROL,
+    GetAsyncKeyState, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP,
+    VIRTUAL_KEY, VK_CONTROL, VK_INSERT, VK_LEFT, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
 };
 use windows::Win32::UI::Shell::{
     IShellItemImageFactory, IShellLinkW, SHCreateItemFromParsingName, SHEmptyRecycleBinW, ShellExecuteW, ShellLink,
@@ -124,6 +125,51 @@ pub fn kill_image(name: &str) -> Result<(), String> {
     }
 }
 
+pub struct ProcInfo {
+    pub pid: u32,
+    pub parent: u32,
+    /// Nome do executável em minúsculas.
+    pub exe: String,
+}
+
+/// Todos os processos, com o pai de cada um.
+pub fn process_table() -> Vec<ProcInfo> {
+    let mut out = Vec::new();
+    unsafe {
+        let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return out };
+        let mut e = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        if Process32FirstW(snap, &mut e).is_ok() {
+            loop {
+                let len = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
+                out.push(ProcInfo {
+                    pid: e.th32ProcessID,
+                    parent: e.th32ParentProcessID,
+                    exe: String::from_utf16_lossy(&e.szExeFile[..len]).to_lowercase(),
+                });
+                if Process32NextW(snap, &mut e).is_err() {
+                    break;
+                }
+            }
+        }
+        let _ = CloseHandle(snap);
+    }
+    out
+}
+
+/// Momento em que o processo foi criado (FILETIME, em unidades de 100 ns).
+pub fn process_start(pid: u32) -> Option<u64> {
+    use windows::Win32::Foundation::FILETIME;
+    use windows::Win32::System::Threading::GetProcessTimes;
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let (mut c, mut x, mut k, mut u) = (FILETIME::default(), FILETIME::default(), FILETIME::default(), FILETIME::default());
+        let ok = GetProcessTimes(h, &mut c, &mut x, &mut k, &mut u);
+        let _ = CloseHandle(h);
+        ok.ok()?;
+        Some(((c.dwHighDateTime as u64) << 32) | c.dwLowDateTime as u64)
+    }
+}
+
 pub fn processes() -> Vec<String> {
     let mut out = Vec::new();
     unsafe {
@@ -143,24 +189,72 @@ pub fn processes() -> Vec<String> {
     out
 }
 
-/// Simula Ctrl+V na janela em foco.
-pub fn send_paste() {
-    let key = |vk: u16, up: bool| INPUT {
+fn key_input(vk: u16, up: bool) -> INPUT {
+    // Insert e as setas são teclas "estendidas" (as do bloco de navegação, não as do numpad).
+    let extended = vk == VK_INSERT.0 || vk == VK_LEFT.0;
+    let mut flags = if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) };
+    if extended {
+        flags |= KEYEVENTF_EXTENDEDKEY;
+    }
+    INPUT {
         r#type: INPUT_KEYBOARD,
         Anonymous: INPUT_0 {
             ki: KEYBDINPUT {
                 wVk: VIRTUAL_KEY(vk),
                 wScan: 0,
-                dwFlags: if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) },
+                dwFlags: flags,
                 time: 0,
                 dwExtraInfo: 0,
             },
         },
-    };
-    let v = b'V' as u16;
-    let inputs = [key(VK_CONTROL.0, false), key(v, false), key(v, true), key(VK_CONTROL.0, true)];
+    }
+}
+
+fn send_ctrl(key: u8) {
+    let v = key as u16;
+    let inputs = [key_input(VK_CONTROL.0, false), key_input(v, false), key_input(v, true), key_input(VK_CONTROL.0, true)];
     unsafe {
         SendInput(&inputs, size_of::<INPUT>() as i32);
+    }
+}
+
+/// Simula Ctrl+V na janela em foco.
+pub fn send_paste() {
+    send_ctrl(b'V');
+}
+
+/// Simula Ctrl+C na janela em foco.
+pub fn send_copy() {
+    send_ctrl(b'C');
+}
+
+/// Simula Ctrl+Insert: também copia, mas num terminal sem seleção não vira "interromper".
+pub fn send_copy_insert() {
+    send_ctrl(VK_INSERT.0 as u8);
+}
+
+/// Aperta a seta para a esquerda `n` vezes (posiciona o cursor depois de colar).
+pub fn send_left(n: usize) {
+    let inputs: Vec<INPUT> = (0..n.min(5000)).flat_map(|_| [key_input(VK_LEFT.0, false), key_input(VK_LEFT.0, true)]).collect();
+    if !inputs.is_empty() {
+        unsafe {
+            SendInput(&inputs, size_of::<INPUT>() as i32);
+        }
+    }
+}
+
+/// Espera o usuário soltar Ctrl/Shift/Alt/Win (até `max_ms`). Mandar Ctrl+C com o Shift
+/// do atalho ainda apertado viraria Ctrl+Shift+C, que em navegador abre o inspetor.
+pub fn wait_modifiers_released(max_ms: u64) {
+    let start = std::time::Instant::now();
+    while start.elapsed().as_millis() < max_ms as u128 {
+        let held = [VK_SHIFT, VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN]
+            .iter()
+            .any(|k| unsafe { GetAsyncKeyState(k.0 as i32) } as u16 & 0x8000 != 0);
+        if !held {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
     }
 }
 
@@ -323,6 +417,7 @@ pub fn force_foreground(hwnd: *mut c_void) {
 
 pub struct WinInfo {
     pub hwnd: i64,
+    pub pid: u32,
     pub title: String,
     pub exe: Option<String>,
 }
@@ -380,7 +475,7 @@ pub fn list_windows() -> Vec<WinInfo> {
             if title == "Program Manager" {
                 continue;
             }
-            out.push(WinInfo { hwnd: hwnd.0 as i64, title, exe: process_path(pid) });
+            out.push(WinInfo { hwnd: hwnd.0 as i64, pid, title, exe: process_path(pid) });
         }
     }
     out
@@ -400,10 +495,10 @@ pub fn focus_window(hwnd: i64) -> Result<(), String> {
     Ok(())
 }
 
-/// (dia, mês, ano, hora, minuto) no fuso local.
-pub fn local_time() -> (u16, u16, u16, u16, u16) {
+/// (dia, mês, ano, hora, minuto, dia da semana com 0 = domingo) no fuso local.
+pub fn local_time() -> (u16, u16, u16, u16, u16, u16) {
     let t = unsafe { GetLocalTime() };
-    (t.wDay, t.wMonth, t.wYear, t.wHour, t.wMinute)
+    (t.wDay, t.wMonth, t.wYear, t.wHour, t.wMinute, t.wDayOfWeek)
 }
 
 // ---------- clipboard privado ----------
@@ -526,6 +621,49 @@ pub fn window_rect(hwnd: *mut c_void) -> Option<(i32, i32, i32, i32)> {
     Some((r.left, r.top, r.right - r.left, r.bottom - r.top))
 }
 
+/// Área útil do monitor onde está o mouse (esq, topo, dir, base) e a escala dele.
+pub fn cursor_monitor() -> Option<((i32, i32, i32, i32), f64)> {
+    use windows::Win32::Foundation::POINT;
+    use windows::Win32::Graphics::Gdi::{MonitorFromPoint, MONITOR_DEFAULTTOPRIMARY};
+    use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
+    use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
+    let mut p = POINT::default();
+    unsafe { GetCursorPos(&mut p) }.ok()?;
+    let mon = unsafe { MonitorFromPoint(p, MONITOR_DEFAULTTOPRIMARY) };
+    let r = work_area(mon)?;
+    let (mut dx, mut dy) = (96u32, 96u32);
+    let _ = unsafe { GetDpiForMonitor(mon, MDT_EFFECTIVE_DPI, &mut dx, &mut dy) };
+    Some(((r.left, r.top, r.right, r.bottom), dx as f64 / 96.0))
+}
+
+/// Som de notificação do Windows (o mesmo dos avisos do sistema), sem esperar tocar.
+pub fn notification_sound() {
+    use windows::Win32::Media::Audio::{PlaySoundW, SND_ALIAS, SND_ASYNC, SND_NODEFAULT};
+    unsafe {
+        let _ = PlaySoundW(windows::core::w!("Notification.Default"), None, SND_ALIAS | SND_ASYNC | SND_NODEFAULT);
+    }
+}
+
+/// Área cliente em coordenadas de tela (x, y, w, h), e as bordas invisíveis de
+/// redimensionamento que o Windows põe em volta dela (esq, topo, dir, base).
+pub fn client_frame(hwnd: *mut c_void) -> Option<((i32, i32, i32, i32), (i32, i32, i32, i32))> {
+    use windows::Win32::Foundation::POINT;
+    use windows::Win32::Graphics::Gdi::ClientToScreen;
+    use windows::Win32::UI::WindowsAndMessaging::GetClientRect;
+    let (mut w, mut c) = (RECT::default(), RECT::default());
+    let mut p = POINT::default();
+    unsafe {
+        GetWindowRect(HWND(hwnd), &mut w).ok()?;
+        GetClientRect(HWND(hwnd), &mut c).ok()?;
+        if !ClientToScreen(HWND(hwnd), &mut p).as_bool() {
+            return None;
+        }
+    }
+    let (cw, ch) = (c.right, c.bottom);
+    let insets = (p.x - w.left, p.y - w.top, w.right - p.x - cw, w.bottom - p.y - ch);
+    Some(((p.x, p.y, cw, ch), insets))
+}
+
 /// Move a janela pra (x, y) logo abaixo de `behind` na ordem Z (fica atrás dela), sem ativar.
 pub fn move_behind(hwnd: *mut c_void, behind: *mut c_void, x: i32, y: i32) {
     unsafe {
@@ -539,6 +677,33 @@ pub fn move_behind(hwnd: *mut c_void, behind: *mut c_void, x: i32, y: i32) {
             SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOOWNERZORDER,
         );
     }
+}
+
+/// Move e redimensiona sem ativar nem mexer na ordem Z. Assíncrono: não espera a thread dona
+/// da janela (a principal) responder, então pode ser chamado de qualquer thread com lock pego.
+pub fn set_rect(hwnd: *mut c_void, x: i32, y: i32, w: i32, h: i32) {
+    use windows::Win32::UI::WindowsAndMessaging::SWP_ASYNCWINDOWPOS;
+    let flags = SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS;
+    unsafe {
+        let _ = SetWindowPos(HWND(hwnd), None, x, y, w, h, flags);
+        // Mudando para um monitor com outra escala, a janela recebe WM_DPICHANGED e se
+        // redimensiona sozinha; o segundo pedido (na fila, depois disso) devolve o tamanho certo.
+        let _ = SetWindowPos(HWND(hwnd), None, x, y, w, h, flags);
+    }
+}
+
+/// Topo da área útil do monitor onde a janela está.
+pub fn work_top(hwnd: *mut c_void) -> Option<i32> {
+    work_area(unsafe { MonitorFromWindow(HWND(hwnd), MONITOR_DEFAULTTONEAREST) }).map(|r| r.top)
+}
+
+/// Direita da área útil do monitor onde a janela está.
+pub fn work_bottom(hwnd: *mut c_void) -> Option<i32> {
+    work_area(unsafe { MonitorFromWindow(HWND(hwnd), MONITOR_DEFAULTTONEAREST) }).map(|r| r.bottom)
+}
+
+pub fn work_right(hwnd: *mut c_void) -> Option<i32> {
+    work_area(unsafe { MonitorFromWindow(HWND(hwnd), MONITOR_DEFAULTTONEAREST) }).map(|r| r.right)
 }
 
 /// Espera o próximo quadro do compositor (anima no ritmo da tela, sem depender do timer).
@@ -557,3 +722,262 @@ pub fn root(hwnd: isize) -> isize {
     }
     unsafe { GetAncestor(HWND(hwnd as *mut c_void), GA_ROOT).0 as isize }
 }
+
+// ---------- organizar janelas ----------
+
+use windows::Win32::Graphics::Dwm::DWMWA_EXTENDED_FRAME_BOUNDS;
+use windows::Win32::Graphics::Gdi::{
+    EnumDisplayMonitors, GetMonitorInfoW, MonitorFromWindow, HDC, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetClassNameW, IsZoomed, PostMessageW, SWP_NOZORDER, SW_MAXIMIZE, SW_MINIMIZE, WM_CLOSE,
+};
+
+fn hwnd_of(h: i64) -> HWND {
+    HWND(h as isize as *mut c_void)
+}
+
+/// Título de uma janela de verdade (ignora área de trabalho e barra de tarefas).
+pub fn window_title(hwnd: isize) -> Option<String> {
+    let h = HWND(hwnd as *mut c_void);
+    if hwnd == 0 || !unsafe { IsWindow(Some(h)) }.as_bool() {
+        return None;
+    }
+    let class = window_class(hwnd);
+    if ["Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd"].contains(&class.as_str()) {
+        return None;
+    }
+    let len = unsafe { GetWindowTextLengthW(h) };
+    if len == 0 {
+        return None;
+    }
+    let mut buf = vec![0u16; len as usize + 1];
+    let n = unsafe { GetWindowTextW(h, &mut buf) };
+    Some(String::from_utf16_lossy(&buf[..n as usize]))
+}
+
+pub fn window_class(hwnd: isize) -> String {
+    let mut class = [0u16; 128];
+    let n = unsafe { GetClassNameW(HWND(hwnd as *mut c_void), &mut class) };
+    String::from_utf16_lossy(&class[..n.max(0) as usize])
+}
+
+/// Executável dono da janela.
+pub fn window_exe(hwnd: isize) -> Option<String> {
+    let mut pid = 0u32;
+    unsafe { GetWindowThreadProcessId(HWND(hwnd as *mut c_void), Some(&mut pid)) };
+    (pid != 0).then(|| process_path(pid)).flatten()
+}
+
+fn work_area(mon: HMONITOR) -> Option<RECT> {
+    let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    unsafe { GetMonitorInfoW(mon, &mut info) }.as_bool().then_some(info.rcWork)
+}
+
+/// Áreas úteis de todos os monitores, da esquerda para a direita.
+fn work_areas() -> Vec<RECT> {
+    unsafe extern "system" fn collect(mon: HMONITOR, _: HDC, _: *mut RECT, lparam: LPARAM) -> windows::core::BOOL {
+        let out = &mut *(lparam.0 as *mut Vec<RECT>);
+        if let Some(r) = work_area(mon) {
+            out.push(r);
+        }
+        windows::core::BOOL(1)
+    }
+    let mut out: Vec<RECT> = Vec::new();
+    unsafe {
+        let _ = EnumDisplayMonitors(None, None, Some(collect), LPARAM(&mut out as *mut _ as isize));
+    }
+    out.sort_by_key(|r| (r.left, r.top));
+    out
+}
+
+/// Retângulo visível (sem a borda invisível de redimensionar do Windows 10/11).
+fn visible_rect(h: HWND) -> RECT {
+    let mut r = RECT::default();
+    let ok = unsafe {
+        DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &mut r as *mut RECT as *mut c_void, size_of::<RECT>() as u32)
+    };
+    if ok.is_err() {
+        let _ = unsafe { GetWindowRect(h, &mut r) };
+    }
+    r
+}
+
+/// Põe a parte visível da janela exatamente em (x, y, w, h).
+fn place_visible(h: HWND, x: i32, y: i32, w: i32, hgt: i32) {
+    let mut outer = RECT::default();
+    let _ = unsafe { GetWindowRect(h, &mut outer) };
+    let vis = visible_rect(h);
+    let (ml, mt) = (vis.left - outer.left, vis.top - outer.top);
+    let (mr, mb) = (outer.right - vis.right, outer.bottom - vis.bottom);
+    unsafe {
+        let _ = SetWindowPos(h, None, x - ml, y - mt, w + ml + mr, hgt + mt + mb, SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+}
+
+fn fractions(how: &str) -> Option<(f64, f64, f64, f64)> {
+    const T: f64 = 1.0 / 3.0;
+    Some(match how {
+        "left" => (0.0, 0.0, 0.5, 1.0),
+        "right" => (0.5, 0.0, 0.5, 1.0),
+        "top" => (0.0, 0.0, 1.0, 0.5),
+        "bottom" => (0.0, 0.5, 1.0, 0.5),
+        "top-left" => (0.0, 0.0, 0.5, 0.5),
+        "top-right" => (0.5, 0.0, 0.5, 0.5),
+        "bottom-left" => (0.0, 0.5, 0.5, 0.5),
+        "bottom-right" => (0.5, 0.5, 0.5, 0.5),
+        "left-third" => (0.0, 0.0, T, 1.0),
+        "center-third" => (T, 0.0, T, 1.0),
+        "right-third" => (2.0 * T, 0.0, T, 1.0),
+        "left-two-thirds" => (0.0, 0.0, 2.0 * T, 1.0),
+        "right-two-thirds" => (T, 0.0, 2.0 * T, 1.0),
+        "almost" => (0.05, 0.05, 0.9, 0.9),
+        _ => return None,
+    })
+}
+
+pub fn arrange(hwnd: i64, how: &str) -> Result<(), String> {
+    let h = hwnd_of(hwnd);
+    if window_title(hwnd as isize).is_none() {
+        return Err("Nenhuma janela para organizar: abra o launcher com a janela em foco".into());
+    }
+    unsafe {
+        match how {
+            "minimize" => {
+                let _ = ShowWindow(h, SW_MINIMIZE);
+                return Ok(());
+            }
+            "maximize" => {
+                let _ = ShowWindow(h, SW_MAXIMIZE);
+                return Ok(());
+            }
+            "restore" => {
+                let _ = ShowWindow(h, SW_RESTORE);
+                return Ok(());
+            }
+            _ => {}
+        }
+        let was_max = IsZoomed(h).as_bool();
+        if was_max || IsIconic(h).as_bool() {
+            let _ = ShowWindow(h, SW_RESTORE);
+        }
+        let wa = work_area(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST)).ok_or("Não achei o monitor da janela")?;
+        let (ww, wh) = (wa.right - wa.left, wa.bottom - wa.top);
+
+        if how == "next-monitor" {
+            let all = work_areas();
+            if all.len() < 2 {
+                return Err("Só há um monitor".into());
+            }
+            let i = all.iter().position(|r| r.left == wa.left && r.top == wa.top).unwrap_or(0);
+            let to = all[(i + 1) % all.len()];
+            let (tw, th) = (to.right - to.left, to.bottom - to.top);
+            let v = visible_rect(h);
+            // Mesma posição relativa, mesmo tamanho (limitado à tela nova).
+            let w = (v.right - v.left).min(tw);
+            let hh = (v.bottom - v.top).min(th);
+            let rx = (v.left - wa.left) as f64 / (ww - (v.right - v.left)).max(1) as f64;
+            let ry = (v.top - wa.top) as f64 / (wh - (v.bottom - v.top)).max(1) as f64;
+            let x = to.left + ((tw - w) as f64 * rx.clamp(0.0, 1.0)) as i32;
+            let y = to.top + ((th - hh) as f64 * ry.clamp(0.0, 1.0)) as i32;
+            place_visible(h, x, y, w, hh);
+            if was_max {
+                let _ = ShowWindow(h, SW_MAXIMIZE);
+            }
+            return Ok(());
+        }
+
+        if how == "center" {
+            let v = visible_rect(h);
+            let w = (v.right - v.left).min(ww);
+            let hh = (v.bottom - v.top).min(wh);
+            place_visible(h, wa.left + (ww - w) / 2, wa.top + (wh - hh) / 2, w, hh);
+            return Ok(());
+        }
+
+        let (fx, fy, fw, fh) = fractions(how).ok_or_else(|| format!("layout desconhecido: {how}"))?;
+        let edge = |start: i32, size: i32, f: f64| start + (size as f64 * f).round() as i32;
+        let (x0, x1) = (edge(wa.left, ww, fx), edge(wa.left, ww, fx + fw));
+        let (y0, y1) = (edge(wa.top, wh, fy), edge(wa.top, wh, fy + fh));
+        place_visible(h, x0, y0, x1 - x0, y1 - y0);
+    }
+    Ok(())
+}
+
+pub fn close_window(hwnd: i64) -> Result<(), String> {
+    unsafe { PostMessageW(Some(hwnd_of(hwnd)), WM_CLOSE, WPARAM(0), LPARAM(0)) }.map_err(|e| e.to_string())
+}
+
+// ---------- operações de arquivo ----------
+
+use windows::Win32::UI::Shell::{SHFileOperationW, SHObjectProperties, FO_DELETE, SHFILEOPSTRUCTW, SHOP_FILEPATH};
+
+/// Manda pra lixeira (dá pra desfazer pelo Explorer).
+pub fn trash(path: &str) -> Result<(), String> {
+    // FOF_SILENT | FOF_NOCONFIRMATION | FOF_ALLOWUNDO | FOF_NOERRORUI
+    const FLAGS: u16 = 0x0004 | 0x0010 | 0x0040 | 0x0400;
+    let from: Vec<u16> = path.encode_utf16().chain([0, 0]).collect();
+    let mut op = SHFILEOPSTRUCTW {
+        wFunc: FO_DELETE,
+        pFrom: PCWSTR(from.as_ptr()),
+        fFlags: FLAGS,
+        ..Default::default()
+    };
+    let r = unsafe { SHFileOperationW(&mut op) };
+    if r != 0 {
+        return Err(format!("Não consegui mandar pra lixeira (erro {r})"));
+    }
+    if op.fAnyOperationsAborted.as_bool() {
+        return Err("Cancelado".into());
+    }
+    Ok(())
+}
+
+pub fn properties(path: &str) -> Result<(), String> {
+    com_init();
+    let ok = unsafe { SHObjectProperties(None, SHOP_FILEPATH, &HSTRING::from(path), PCWSTR::null()) };
+    if ok.as_bool() {
+        Ok(())
+    } else {
+        Err("Não consegui abrir as propriedades".into())
+    }
+}
+
+/// Diálogo "Abrir com" do Windows.
+pub fn open_with(path: &str) -> Result<(), String> {
+    Command::new("rundll32.exe")
+        .raw_arg(format!("shell32.dll,OpenAs_RunDLL {path}"))
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+/// Terminal na pasta (Windows Terminal se tiver, senão PowerShell).
+pub fn terminal_at(path: &str) -> Result<(), String> {
+    let p = std::path::Path::new(path);
+    let dir = if p.is_dir() { p } else { p.parent().ok_or("Pasta inválida")? };
+    if Command::new("wt.exe").arg("-d").arg(dir).spawn().is_ok() {
+        return Ok(());
+    }
+    Command::new("powershell")
+        .args(["-NoExit", "-NoLogo"])
+        .current_dir(dir)
+        .creation_flags(CREATE_NEW_CONSOLE)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+pub fn rename(path: &str, name: &str) -> Result<(), String> {
+    let name = name.trim();
+    if name.is_empty() || name.contains(['\\', '/', ':', '*', '?', '"', '<', '>', '|']) {
+        return Err("Nome inválido".into());
+    }
+    let from = std::path::Path::new(path);
+    let to = from.with_file_name(name);
+    if to.exists() {
+        return Err("Já existe um item com esse nome".into());
+    }
+    std::fs::rename(from, &to).map_err(|e| format!("Não consegui renomear: {e}"))
+}
+

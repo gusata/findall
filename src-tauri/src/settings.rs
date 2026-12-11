@@ -15,6 +15,8 @@ pub struct WebShortcut {
 pub struct Settings {
     pub hotkey: String,
     pub clipboard_hotkey: String,
+    /// Copia o texto selecionado e abre as ações de IA para ele.
+    pub ai_hotkey: String,
     /// acrylic | mica | none
     pub effect: String,
     pub autostart: bool,
@@ -27,6 +29,8 @@ pub struct Settings {
     /// Mostra "Buscar na web" no fim dos resultados.
     pub web_fallback: bool,
     pub snippets: Vec<Snippet>,
+    /// Mostra a mini-barra de agentes de IA no canto da tela.
+    pub agents_bar: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
@@ -34,7 +38,7 @@ pub struct Snippet {
     /// Palavra-chave (ex.: "email"). Digite ";email" ou só "email".
     pub key: String,
     pub name: String,
-    /// Aceita {date}, {time} e {clipboard}.
+    /// Aceita {date}, {time}, {datetime}, {weekday}, {clipboard}, {cursor} e {input:Rótulo}.
     pub text: String,
 }
 
@@ -45,6 +49,7 @@ impl Default for Settings {
         Self {
             hotkey: "alt+space".into(),
             clipboard_hotkey: "alt+shift+v".into(),
+            ai_hotkey: "alt+shift+space".into(),
             effect: "acrylic".into(),
             autostart: true,
             clipboard_history: true,
@@ -55,6 +60,7 @@ impl Default for Settings {
             currency: "BRL".into(),
             ai: "auto".into(),
             web_fallback: true,
+            agents_bar: true,
             snippets: vec![Snippet {
                 key: "data".into(),
                 name: "Data de hoje".into(),

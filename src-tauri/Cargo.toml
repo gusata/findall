@@ -1,5 +1,5 @@
 [package]
-name = "spotlight"
+name = "findall"
 version = "0.1.0"
 edition = "2021"
 
@@ -24,6 +24,8 @@ windows-future = "0.3"
 windows = { version = "0.62", features = [
   "Foundation",
   "Media_Control",
+  "Win32_Media_Audio",
+  "Win32_UI_HiDpi",
   "Storage_Streams",
   "Win32_Foundation",
   "Win32_Graphics_Dwm",

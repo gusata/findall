@@ -8,7 +8,7 @@ use crate::win;
 const PROTECTED: &[&str] = &[
     "[system process]", "system", "registry", "memory compression", "secure system", "idle", "smss.exe",
     "csrss.exe", "wininit.exe", "winlogon.exe", "services.exe", "lsass.exe", "svchost.exe", "fontdrvhost.exe",
-    "dwm.exe", "spotlight.exe",
+    "dwm.exe", "findall.exe",
 ];
 
 pub fn search(q: &str) -> Vec<Item> {

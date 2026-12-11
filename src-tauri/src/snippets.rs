@@ -7,12 +7,19 @@ use crate::settings::Snippet;
 use crate::util::fold;
 use crate::win;
 
-/// Troca {date}, {time} e {clipboard}.
+const WEEKDAYS: [&str; 7] = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
+
+/// Troca {date}, {time}, {datetime}, {weekday} e {clipboard}. {input:...} já vem preenchido
+/// pelo launcher; {cursor} é tratado em `render`.
 pub fn expand(text: &str) -> String {
-    let (d, mo, y, h, mi) = win::local_time();
+    let (d, mo, y, h, mi, wd) = win::local_time();
+    let date = format!("{d:02}/{mo:02}/{y}");
+    let time = format!("{h:02}:{mi:02}");
     let mut out = text
-        .replace("{date}", &format!("{d:02}/{mo:02}/{y}"))
-        .replace("{time}", &format!("{h:02}:{mi:02}"));
+        .replace("{datetime}", &format!("{date} {time}"))
+        .replace("{date}", &date)
+        .replace("{time}", &time)
+        .replace("{weekday}", WEEKDAYS.get(wd as usize).copied().unwrap_or(""));
     if out.contains("{clipboard}") {
         let clip = arboard::Clipboard::new().and_then(|mut c| c.get_text()).unwrap_or_default();
         out = out.replace("{clipboard}", &clip);
@@ -20,10 +27,20 @@ pub fn expand(text: &str) -> String {
     out
 }
 
+/// Texto final e quantas vezes apertar ← depois de colar para o cursor cair em {cursor}.
+pub fn render(text: &str) -> (String, usize) {
+    let out = expand(text);
+    let Some(at) = out.find("{cursor}") else { return (out, 0) };
+    let after = out[at + "{cursor}".len()..].replace("{cursor}", "");
+    // \r\n conta como um caractere só para a seta.
+    let back = after.replace("\r\n", "\n").chars().count();
+    (format!("{}{after}", &out[..at]), back)
+}
+
 fn item(s: &Snippet, score: i64) -> Item {
     let one_line: String = s.text.split_whitespace().collect::<Vec<_>>().join(" ");
     let preview: String = one_line.chars().take(80).collect();
-    Item::new("snippet", format!("snip:{}", s.key), &s.name, Action::Paste(expand(&s.text)))
+    Item::new("snippet", format!("snip:{}", s.key), &s.name, Action::Snippet(s.text.clone()))
         .sub(format!(";{} · {preview}", s.key))
         .glyph("✂")
         .score(score)
@@ -54,4 +71,14 @@ pub fn list(list: &[Snippet], qf: &str) -> Vec<Item> {
             .glyph("✂")];
     }
     items
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn cursor() {
+        assert_eq!(super::render("Oi {cursor}, tudo bem?"), ("Oi , tudo bem?".into(), 11));
+        assert_eq!(super::render("a{cursor}b\r\nc"), ("ab\r\nc".into(), 3));
+        assert_eq!(super::render("sem cursor"), ("sem cursor".into(), 0));
+    }
 }

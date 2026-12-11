@@ -24,6 +24,24 @@ pub enum Action {
     Ai(String),
     /// Substitui o texto da busca (tratado no front).
     Fill(String),
+    /// Texto de snippet, com as variáveis expandidas só na hora de colar.
+    Snippet(String),
+    /// Organiza uma janela (hwnd 0 = a que estava em foco antes de abrir o launcher).
+    Arrange { hwnd: i64, how: String },
+    CloseWindow(i64),
+    OpenWith(String),
+    Properties(String),
+    Trash(String),
+    /// Abre um terminal na pasta (ou na pasta do arquivo).
+    TerminalAt(String),
+    Rename { path: String, name: String },
+    /// Vai para o terminal de um agente de IA (id do agente).
+    Agent(String),
+    /// Encerra um processo (e os filhos) pelo PID.
+    KillPid(u32),
+    /// Começa um timer (com chip e contagem) ou um lembrete (só a notificação).
+    Timer { ms: u64, label: String, reminder: bool },
+    TimerCancel(String),
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -39,6 +57,14 @@ pub struct Item {
     pub action: Action,
     /// Pede um segundo Enter antes de executar.
     pub confirm: bool,
+    /// Fixado pelo usuário (sempre no topo quando aparece).
+    pub pinned: bool,
+    /// Cor do ícone (ex.: status de um agente: busy, waiting, idle).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tone: Option<&'static str>,
+    /// Dados extras para o menu de ações.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub meta: Option<serde_json::Value>,
     #[serde(skip)]
     pub score: i64,
 }
@@ -54,6 +80,9 @@ impl Item {
             glyph: None,
             action,
             confirm: false,
+            pinned: false,
+            tone: None,
+            meta: None,
             score: 0,
         }
     }
@@ -67,6 +96,14 @@ impl Item {
     }
     pub fn glyph(mut self, g: &str) -> Self {
         self.glyph = Some(g.into());
+        self
+    }
+    pub fn tone(mut self, t: &'static str) -> Self {
+        self.tone = Some(t);
+        self
+    }
+    pub fn meta(mut self, m: serde_json::Value) -> Self {
+        self.meta = Some(m);
         self
     }
     pub fn confirm(mut self) -> Self {

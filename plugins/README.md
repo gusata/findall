@@ -1,6 +1,6 @@
 # Plugins
 
-Cada plugin é uma pasta dentro de `%APPDATA%\com.spotlight.launcher\plugins\` (atalho: digite
+Cada plugin é uma pasta dentro de `%APPDATA%\com.findall.launcher\plugins\` (atalho: digite
 "plugins" no launcher) com um `plugin.json`:
 
 ```json

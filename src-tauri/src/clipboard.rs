@@ -1,6 +1,7 @@
 //! Histórico da área de transferência (só texto, só em memória).
 
 use std::collections::VecDeque;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use tauri::{AppHandle, Manager};
@@ -36,6 +37,10 @@ pub fn watch(app: AppHandle) {
             }
             let seq = unsafe { GetClipboardSequenceNumber() };
             if seq == last {
+                continue;
+            }
+            if st.clip_pause.load(Ordering::SeqCst) || seq == st.clip_ignore.load(Ordering::SeqCst) {
+                last = seq; // Ctrl+C da captura de seleção, ou a restauração depois dela
                 continue;
             }
             last = seq;
@@ -76,4 +81,9 @@ pub fn search(hist: &VecDeque<Clip>, q: &str) -> Vec<Item> {
         return vec![Item::new("clip", "clip:empty", msg, Action::Fill("cb ".into())).glyph("📋")];
     }
     items
+}
+
+/// Tira um texto do histórico.
+pub fn forget(hist: &mut VecDeque<Clip>, text: &str) {
+    hist.retain(|c| c.text != text);
 }

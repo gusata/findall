@@ -1,9 +1,10 @@
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, AtomicU64};
 use std::sync::{Mutex, RwLock};
 use std::time::Instant;
 
+use crate::agents::Agent;
 use crate::ai::AiState;
 use crate::apps::Entry;
 use crate::clipboard::Clip;
@@ -33,8 +34,8 @@ pub struct AppState {
     pub plugins: RwLock<Vec<Plugin>>,
     pub rates: RwLock<Option<Rates>>,
     pub icons: Mutex<HashMap<String, Option<String>>>,
-    /// Ids dos atalhos globais (principal, clipboard).
-    pub hotkeys: Mutex<(u32, u32)>,
+    /// Ids dos atalhos globais (principal, clipboard, IA com seleção).
+    pub hotkeys: Mutex<(u32, u32, u32)>,
     pub refreshed: Mutex<Refreshed>,
     pub ai: AiState,
     pub recent: RwLock<Vec<Recent>>,
@@ -46,6 +47,16 @@ pub struct AppState {
     pub open: AtomicBool,
     /// Janela que tinha o foco antes de abrir, pra devolver ao fechar.
     pub previous_focus: AtomicIsize,
+    /// Captura de seleção em andamento: o histórico do clipboard não registra nada.
+    pub clip_pause: AtomicBool,
+    /// Número de sequência do clipboard que o histórico deve ignorar (a restauração).
+    pub clip_ignore: AtomicU32,
+    /// Agentes de IA abertos (Claude Code, Codex), atualizados a cada segundo.
+    pub agents: RwLock<Vec<Agent>>,
+    /// Agentes que terminaram e você ainda não viu → quando terminaram (ms).
+    pub agent_notices: Mutex<HashMap<String, u64>>,
+    /// Agentes que você tirou da barra → status (since) em que estavam.
+    pub agent_muted: Mutex<HashMap<String, u64>>,
 }
 
 impl AppState {
@@ -68,6 +79,11 @@ impl AppState {
             shown: Default::default(),
             open: Default::default(),
             previous_focus: Default::default(),
+            clip_pause: Default::default(),
+            clip_ignore: Default::default(),
+            agents: Default::default(),
+            agent_notices: Default::default(),
+            agent_muted: Default::default(),
             config_dir,
             cache_dir,
         }

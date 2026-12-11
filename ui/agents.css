@@ -1,0 +1,39 @@
+/* Indicador de status do agente e textos do balão de detalhes. */
+
+.dot {
+  width: 18px; height: 18px; flex: none;
+  display: grid; place-items: center;
+  border-radius: 50%;
+  font-size: 11px; font-weight: 700;
+  color: #fff;
+}
+.busy .dot { background: none; }
+.busy .dot::before {
+  content: "";
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--busy);
+  box-shadow: 0 0 0 0 var(--busy);
+  animation: pulse 1.6s ease-out infinite;
+}
+.waiting .dot { background: var(--waiting); animation: breathe 1.4s ease-in-out infinite; }
+.done .dot { background: var(--done); }
+
+@keyframes pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--busy) 70%, transparent); }
+  100% { box-shadow: 0 0 0 7px transparent; }
+}
+@keyframes breathe { 50% { opacity: 0.55; } }
+
+.body { flex: 1; min-width: 0; }
+.name, .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.name { font-size: 13px; }
+.sub { font-size: 11.5px; color: var(--muted); margin-top: 1px; }
+.waiting .sub { color: var(--waiting); }
+.done .sub { color: var(--done); }
+
+.time { font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; flex: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .busy .dot::before, .waiting .dot { animation: none; }
+}

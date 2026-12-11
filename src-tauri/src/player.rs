@@ -41,7 +41,7 @@ fn hwnd(w: &WebviewWindow) -> Option<*mut std::ffi::c_void> {
 pub fn setup(app: &AppHandle, effect: &str) -> tauri::Result<()> {
     app.manage(Player::default());
     let w = WebviewWindowBuilder::new(app, "player", WebviewUrl::App("player.html".into()))
-        .title("Spotlight — música")
+        .title("FindAll — música")
         .inner_size(WIDTH, HEIGHT)
         .resizable(false)
         .decorations(false)
@@ -190,6 +190,12 @@ pub fn follow(app: &AppHandle) {
         st.anim.fetch_add(1, Ordering::SeqCst);
         win::move_behind(ph, mh, x, y);
     }
+}
+
+/// Espaço (lógico) que o player ocupa embaixo do launcher, se estiver à mostra.
+pub fn space_below(app: &AppHandle) -> f64 {
+    let st = app.state::<Player>();
+    if st.shown.load(Ordering::SeqCst) { GAP + HEIGHT } else { 0.0 }
 }
 
 /// A janela em primeiro plano é o player? (clique nele puxa o foco pro WebView2 dele)
