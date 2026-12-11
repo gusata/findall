@@ -1,0 +1,53 @@
+# Gera o instalador do Windows e cria a release como RASCUNHO (você revisa e publica no GitHub).
+#
+# Dispara ao enviar uma tag de versão:
+#   git tag v0.1.0 && git push origin v0.1.0
+# ou à mão em Actions → Release → Run workflow (usa a versão do tauri.conf.json).
+#
+# A versão do app vem do src-tauri/tauri.conf.json: atualize lá antes de criar a tag.
+
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - run: npm ci
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: v__VERSION__
+          releaseName: FindAll v__VERSION__
+          releaseBody: |
+            Baixe e rode o `FindAll_*_x64-setup.exe` abaixo.
+
+            O instalador ainda não é assinado: se o Windows SmartScreen avisar, clique em **Mais informações → Executar assim mesmo**.
+          releaseDraft: true
+          prerelease: false
