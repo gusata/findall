@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src=".github/assets/banner.png" alt="FindAll" width="100%">
+<img src=".github/assets/banner-en.png" alt="FindAll" width="100%">
 
 ### A fast, keyboard-first launcher for Windows.
 
@@ -19,9 +19,9 @@ your coding agents and timers, all in one search bar.
 
 <br>
 
-<a href=".github/assets/findall-launch.mp4"><img src=".github/assets/hero.gif" alt="FindAll in action" width="100%"></a>
+<a href=".github/assets/findall-launch-en.mp4"><img src=".github/assets/hero-en.gif" alt="FindAll in action" width="100%"></a>
 
-**[▶ Watch the 1-minute launch video](.github/assets/findall-launch.mp4)**
+**[▶ Watch the 1-minute launch video](.github/assets/findall-launch-en.mp4)**
 
 </div>
 
@@ -38,13 +38,13 @@ Apps, files, folders, recent files and open windows in one list, ranked by what 
 
 </td>
 <td width="50%">
-<img src=".github/assets/search.png" alt="Searching for 'code'">
+<img src=".github/assets/search-en.png" alt="Searching for 'code'">
 </td>
 </tr>
 <tr>
 <td width="50%">
-<img src=".github/assets/calc-units.png" alt="10 km to miles">
-<img src=".github/assets/calc-math.png" alt="2+2*3">
+<img src=".github/assets/calc-units-en.png" alt="10 km to miles">
+<img src=".github/assets/calc-math-en.png" alt="2+2*3">
 </td>
 <td width="50%" valign="top">
 
@@ -61,12 +61,12 @@ Type `cb` or press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd>. Kept in memory 
 
 </td>
 <td width="50%">
-<img src=".github/assets/clipboard.png" alt="Clipboard history">
+<img src=".github/assets/clipboard-en.png" alt="Clipboard history">
 </td>
 </tr>
 <tr>
 <td width="50%">
-<img src=".github/assets/ai.png" alt="Asking the AI how to zip a folder in PowerShell">
+<img src=".github/assets/ai-en.png" alt="Asking the AI how to zip a folder in PowerShell">
 </td>
 <td width="50%" valign="top">
 
@@ -83,7 +83,7 @@ Chips above the search bar show which coding agents are working, waiting for you
 
 </td>
 <td width="50%">
-<img src=".github/assets/agents.png" alt="Agent and timer chips with a Codex permission request">
+<img src=".github/assets/agents-en.png" alt="Agent and timer chips with a Codex permission request">
 </td>
 </tr>
 </table>
@@ -92,7 +92,7 @@ Chips above the search bar show which coding agents are working, waiting for you
 
 Select text anywhere, press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Space</kbd>, pick an action, and <kbd>Enter</kbd> replaces the selection in place.
 
-<img src=".github/assets/selection.gif" alt="Fixing a message with AI on selected text" width="100%">
+<img src=".github/assets/selection-en.gif" alt="Fixing a message with AI on selected text" width="100%">
 
 <br>
 
